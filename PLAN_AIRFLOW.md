@@ -1,6 +1,6 @@
 # Plan: automated re-indexing with Airflow
 
-Status: plan only. Nothing below has been built or measured yet. The pass/fail rules were written before any run.
+Status: built. Results are in the README under "Automated re-indexing". The plan below, including the pass/fail rules, is as it was written before any run. What changed afterwards is listed at the end.
 
 Goal: when course files change, rebuild the search index, test it, and switch to it only if retrieval has not got worse. Everything runs locally in Docker, with no paid hosting.
 
@@ -115,3 +115,10 @@ A failed rule will be reported as failed. The rules and gate numbers will not be
 - Automatic publishing to Render
 - Re-embedding only the changed files
 - Alerts
+
+## After approval
+
+- Both decisions were approved before any run: `main()` was split into small functions, and the gate got the OCR and chunk count conditions.
+- The committed index scored 16 of 18 on the OCR test, so 16 is the baseline. The 17 of 18 above was for the earlier 1,343-chunk index.
+- Results are saved as one file per task in `metrics/` instead of a single `metrics.json`, because the two tests run at the same time.
+- The first full run didn't need to be forced. The starting version has no file list, so every file counted as new.

@@ -54,6 +54,98 @@ python app.py
 
 Without a `DATABASE_URL` it just logs questions to a local file, so you don't need a database to try it out locally.
 
+## Automated re-indexing
+
+An Airflow DAG rebuilds the search index when course files change, tests it, and switches to it only if retrieval has not got worse. It runs locally in Docker and never touches the live site. The design and the pass/fail rules are in [PLAN_AIRFLOW.md](PLAN_AIRFLOW.md).
+
+```
+detect -> ocr_text -> chunk -> embed -> build_index -> retrieval_test + ocr_test -> gate -> promote
+```
+
+There is no automatic OCR. `ocr_text` loads text that was typed up and checked by hand, and lists scanned pages that have none.
+
+**The gate.** A build is promoted only if all four hold. Otherwise the run fails and the current index stays.
+
+| Condition | Needs |
+|---|---|
+| Close matches (best distance 0.9 or less) | at least 208 of 250 |
+| Weak matches (best distance above 1.2) | at most 1 |
+| OCR test (right page in the top 5) | at least 16 of 18 |
+| Chunk count | within 25% of the active version |
+
+### Running it
+
+Needs Docker with at least 4 GB of memory, the course files in `data/`, and the 250 test questions in `logs/retrieval_check_250.csv`. The course files and questions are not in this repo.
+
+```bash
+python reindex.py init                      # once: vectorstore/ becomes the first version
+cp airflow/env.example airflow/.env
+cd airflow
+docker compose build
+docker compose up -d                        # http://localhost:8080, login airflow / airflow
+docker compose exec airflow-scheduler airflow dags unpause chembot_reindex
+```
+
+After that it checks for changed files once a day while Docker is running. To start a run by hand:
+
+```bash
+docker compose exec airflow-scheduler airflow dags trigger chembot_reindex --conf '{"force": true}'
+```
+
+From the repo root:
+
+```bash
+python reindex.py report <version>          # results and time per step
+python reindex.py rollback                  # back to the previous version (pause the DAG first)
+INDEX_DIR=index_versions/active python app.py
+```
+
+To publish a promoted index, copy `index.faiss` and `docs.pkl` from `index_versions/active/` into `vectorstore/`, then commit and push.
+
+### Results
+
+One local run of each kind on 30 December 2026: Apple silicon Mac, 10 cores and 8 GB for Docker, with other containers running. Times are from Airflow and are single measurements, not averages.
+
+| | Current files | Broken build (chunk size 50) |
+|---|---|---|
+| Files found / indexed | 114 / 111 | 114 / 106 |
+| Chunks | 1,512 | 12,763 |
+| Close / possible / weak | 208 / 41 / 1 | 244 / 6 / 0 |
+| OCR test | 16 of 18 | 7 of 18 |
+| Gate | passed, promoted | **blocked** (OCR test and chunk count) |
+| Total run time | 69.7 s | 58.5 s |
+
+| Task | Current files | Broken build |
+|---|---|---|
+| detect | 2.0 s | 0.5 s |
+| ocr_text | 24.4 s | 25.4 s |
+| chunk | 0.2 s | 0.3 s |
+| embed | 34.0 s | 24.1 s |
+| build_index | 0.4 s | 0.2 s |
+| retrieval_test | 2.6 s | 2.3 s |
+| ocr_test | 1.1 s | 1.1 s |
+| gate | 0.1 s | 0.1 s |
+| promote | 0.1 s | did not run |
+
+The broken build scored **better** than the real index on close and weak matches, because tiny chunks sit close to short questions while holding little to answer them. Those two conditions alone would have promoted it. The OCR test and the chunk count are what stopped it.
+
+| Rule | Result |
+|---|---|
+| 1. Reproduces the current index | Passed: same 1,512 chunks, metadata and order |
+| 2. Reproduces the current scores | Passed: 208 / 41 / 1, and 16 of 18 on both |
+| 3. Broken build is blocked | Passed, but only because of the two added conditions |
+| 4. Old index served until promotion | Passed: `vectorstore/` never changed, and an app started during the broken build loaded the 1,512-chunk index |
+| 5. Nothing else breaks | Passed: rollback works and all tests pass |
+
+These scores show that similar text was found, not that the chatbot's answers are right.
+
+Tests:
+
+```bash
+python test_ingest.py && python test_reindex.py && node test_delatex.js
+python retrieval_tests.py vectorstore       # scores for any index folder
+```
+
 ## Environment variables
 
 | Variable | Purpose |
@@ -63,6 +155,7 @@ Without a `DATABASE_URL` it just logs questions to a local file, so you don't ne
 | `TEACHER_PASSWORD` | Password for the instructor dashboard |
 | `STUDENT_PASSWORD` | Class password students use to log in |
 | `DATABASE_URL` | Postgres connection string (optional — falls back to a local file if unset) |
+| `INDEX_DIR` | Folder to load the search index from (optional, defaults to `vectorstore`) |
 
 ## Research background
 

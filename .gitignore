@@ -31,3 +31,8 @@ ChemBot_Recorded_Script.md
 evaluate_hallucination.py
 eval_results.json
 sync_drive.py
+
+# Automated re-indexing (local only)
+index_versions/
+airflow/config/
+airflow/plugins/

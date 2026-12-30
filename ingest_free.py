@@ -145,12 +145,51 @@ def extract_file(path: str):
     return []
 
 
+def list_files():
+    supported = (".pdf", ".pptx", ".ppt", ".docx")
+    return sorted(f for f in os.listdir(DATA_PATH) if f.lower().endswith(supported))
+
+
+def chunk_pages(filename: str, pages):
+    """Chunk one file's extracted pages and label each chunk with its source."""
+    docs = []
+    per_page = {}   # a page can arrive in several sections
+    for page_num, text in pages:
+        for chunk in chunk_text(text):
+            per_page[page_num] = per_page.get(page_num, 0) + 1
+            docs.append({
+                "text": chunk,
+                "meta": {
+                    "source_file": filename,
+                    "page_number": page_num,
+                    "chunk_id":    f"{filename}_p{page_num}_c{per_page[page_num]}"
+                }
+            })
+    return docs
+
+
+def embed_docs(docs):
+    from fastembed import TextEmbedding
+    model = TextEmbedding(model_name="sentence-transformers/all-MiniLM-L6-v2")
+    texts = [d["text"] for d in docs]
+    return np.array(list(model.embed(texts)), dtype=np.float32)
+
+
+def save_index(emb, docs, index_file=INDEX_FILE, docs_file=DOCS_FILE):
+    import faiss
+    index = faiss.IndexFlatL2(emb.shape[1])
+    index.add(emb)
+    faiss.write_index(index, index_file)
+
+    with open(docs_file, "wb") as f:
+        pickle.dump(docs, f)
+
+
 def main():
     os.makedirs(VECTOR_DIR, exist_ok=True)
     os.makedirs(DATA_PATH, exist_ok=True)
 
-    supported = (".pdf", ".pptx", ".ppt", ".docx")
-    files = [f for f in os.listdir(DATA_PATH) if f.lower().endswith(supported)]
+    files = list_files()
 
     if not files:
         print(f"❌ No supported files found in '{DATA_PATH}/'.")
@@ -158,7 +197,7 @@ def main():
         return
 
     docs = []
-    for filename in sorted(files):
+    for filename in files:
         path = os.path.join(DATA_PATH, filename)
         print(f"📄 {filename}")
         try:
@@ -166,42 +205,16 @@ def main():
         except Exception as e:
             print(f"   ⚠️  Skipped ({e})")
             continue
-
-        per_page = {}   # a page can arrive in several sections
-        for page_num, text in pages:
-            for chunk in chunk_text(text):
-                per_page[page_num] = per_page.get(page_num, 0) + 1
-                docs.append({
-                    "text": chunk,
-                    "meta": {
-                        "source_file": filename,
-                        "page_number": page_num,
-                        "chunk_id":    f"{filename}_p{page_num}_c{per_page[page_num]}"
-                    }
-                })
+        docs += chunk_pages(filename, pages)
 
     print(f"\n✅ {len(docs)} chunks from {len(files)} file(s)")
 
-    print("⏳ Loading embedding model (first run downloads ~90 MB)…")
-    from fastembed import TextEmbedding
-    model = TextEmbedding(model_name="sentence-transformers/all-MiniLM-L6-v2")
-
-    print("⏳ Embedding chunks…")
-    texts    = [d["text"] for d in docs]
-    all_vecs = list(model.embed(texts))
-    emb      = np.array(all_vecs, dtype=np.float32)
-
-    import faiss
-    dim   = emb.shape[1]
-    index = faiss.IndexFlatL2(dim)
-    index.add(emb)
-    faiss.write_index(index, INDEX_FILE)
-
-    with open(DOCS_FILE, "wb") as f:
-        pickle.dump(docs, f)
+    print("⏳ Embedding chunks (first run downloads a ~90 MB model)…")
+    emb = embed_docs(docs)
+    save_index(emb, docs)
 
     print(f"\n✅ Vectorstore saved!")
-    print(f"   {INDEX_FILE}  ({dim}-dim, {len(docs)} vectors)")
+    print(f"   {INDEX_FILE}  ({emb.shape[1]}-dim, {len(docs)} vectors)")
     print(f"   {DOCS_FILE}")
     print(f"\nRestart app.py and you're good to go 🚀")
 

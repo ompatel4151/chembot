@@ -14,8 +14,10 @@ load_dotenv()
 app = Flask(__name__, static_folder="static")
 app.secret_key = os.environ.get("SECRET_KEY", "chembot-secret-2024")
 
-DOCS_FILE  = "vectorstore/docs.pkl"
-INDEX_FILE = "vectorstore/index.faiss"
+# Resolved once, so both files come from the same version even if the active index changes.
+INDEX_DIR  = os.path.realpath(os.environ.get("INDEX_DIR", "vectorstore"))
+DOCS_FILE  = os.path.join(INDEX_DIR, "docs.pkl")
+INDEX_FILE = os.path.join(INDEX_DIR, "index.faiss")
 
 docs      = []
 index     = None

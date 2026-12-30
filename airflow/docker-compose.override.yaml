@@ -1,0 +1,25 @@
+# Our additions to the official docker-compose.yaml, which is kept unchanged.
+services:
+  airflow-apiserver:
+    ports: !override
+      - "127.0.0.1:8080:8080"   # this computer only, the default login is airflow/airflow
+
+  airflow-dag-processor:
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+
+  airflow-worker:
+    build: .
+    image: chembot-airflow-worker
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      HF_HUB_OFFLINE: '1'
+    volumes:
+      # Only what the pipeline needs. The repo root is not mounted, so the app's .env stays out.
+      - ../ingest_free.py:/opt/chembot/ingest_free.py:ro
+      - ../reindex.py:/opt/chembot/reindex.py:ro
+      - ../retrieval_tests.py:/opt/chembot/retrieval_tests.py:ro
+      - ../data:/opt/chembot/data:ro
+      - ../logs/retrieval_check_250.csv:/opt/chembot/logs/retrieval_check_250.csv:ro
+      - ../vectorstore:/opt/chembot/vectorstore:ro
+      - ../index_versions:/opt/chembot/index_versions
