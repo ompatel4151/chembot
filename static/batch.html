@@ -111,7 +111,8 @@
         <td class="src">${r ? esc(pages(r)) : ''}</td></tr>`;
     }).join('');
     $('bar').style.width = questions.length ? (100 * done / questions.length) + '%' : 0;
-    ['csv', 'pdf', 'clear'].forEach(id => $(id).disabled = !done || running);
+    ['csv', 'pdf'].forEach(id => $(id).disabled = !done);   // export any time, even mid-run
+    $('clear').disabled = !done || running;
     $('start').disabled = running || !questions.length || done === questions.length;
     $('pause').disabled = !running;
     $('print-title').textContent = `ChemBot answers · ${fileName} · ${done} of ${questions.length} questions`;

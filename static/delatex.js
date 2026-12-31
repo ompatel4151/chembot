@@ -22,6 +22,7 @@ function deLatex(s) {
     .replace(/_(\d)/g, '$1')
     .replace(/\\(?:left|right|big|Big|!|\(|\)|\[|\])/g, '')
     .replace(/\\[ ,;:]/g, ' ')                                     // LaTeX spaces
+    .replace(/\\%/g, '%')
     .replace(/\\[a-zA-Z]+/g, '')   // drop any remaining \command
     .replace(/[$]/g, '');          // strip dollar-sign math delimiters
 }

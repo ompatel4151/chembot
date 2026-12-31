@@ -17,4 +17,5 @@ assert.strictEqual(deLatex('6.022 \\times 10^{23}'), '6.022 × 10²³');
 const plain = '- A catalyst lowers the activation energy (Ea).\nSource: Catalyst Reading.pdf';
 assert.strictEqual(deLatex(plain), plain);
 assert.strictEqual(deLatex('1.04 x 10^14'), '1.04 x 10¹⁴');
+assert.strictEqual(deLatex('(0.02)/(3.92) \\times 100\\%'), '(0.02)/(3.92) × 100%');
 console.log('ok');
